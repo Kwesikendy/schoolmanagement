@@ -1,0 +1,172 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-navy-950: #0b162c;
+  --color-navy-900: #112240;
+  --color-navy-800: #1b3158;
+  --color-brand-600: #1d4ed8;
+  --color-brand-500: #2563eb;
+  --color-brand-100: #e0e9fc;
+  --color-surface: #eef2f6;
+  --color-card: #eef2f6;
+  --color-success: #0f766e;
+  --color-warning: #b45309;
+  --color-danger: #b91c1c;
+  --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-heading), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+:root {
+  --neu-bg: #eef2f6;
+  --neu-shadow-raised: -6px -6px 14px rgba(255, 255, 255, 0.85), 6px 6px 14px rgba(163, 177, 198, 0.45);
+  --neu-shadow-raised-sm: -3px -3px 8px rgba(255, 255, 255, 0.85), 3px 3px 8px rgba(163, 177, 198, 0.4);
+  --neu-shadow-inset: inset -4px -4px 10px rgba(255, 255, 255, 0.8), inset 4px 4px 10px rgba(163, 177, 198, 0.45);
+}
+
+html,
+body {
+  background: var(--neu-bg);
+  color: #0f172a;
+  font-family: var(--font-sans);
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+/* Selective neumorphism: tactile raised/inset surfaces on matte #EEF2F6 only */
+.soft-card,
+.neu-raised {
+  background: var(--neu-bg);
+  border-radius: 20px;
+  box-shadow: var(--neu-shadow-raised);
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  transition: all 0.25s ease;
+}
+
+.soft-inset,
+.neu-inset {
+  background: var(--neu-bg);
+  border-radius: 14px;
+  box-shadow: var(--neu-shadow-inset);
+  border: 1px solid rgba(163, 177, 198, 0.18);
+  transition: all 0.25s ease;
+}
+
+.soft-btn,
+.neu-pill {
+  background: var(--neu-bg);
+  border-radius: 12px;
+  box-shadow: var(--neu-shadow-raised-sm);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  transition: all 0.25s ease;
+}
+
+.soft-btn:hover,
+.neu-pill:hover {
+  box-shadow: var(--neu-shadow-raised);
+}
+
+.soft-btn:active,
+.neu-pill:active {
+  box-shadow: var(--neu-shadow-inset);
+}
+
+/* Tactile segmented track + raised active tab */
+.neu-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  background: var(--neu-bg);
+  border-radius: 14px;
+  box-shadow: var(--neu-shadow-inset);
+}
+
+.neu-tab {
+  padding: 6px 14px;
+  border-radius: 10px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #475569;
+  transition: all 0.25s ease;
+  cursor: pointer;
+}
+
+.neu-tab:hover {
+  color: #0f172a;
+}
+
+.neu-tab-active {
+  background: #ffffff;
+  color: #0b162c;
+  font-weight: 600;
+  box-shadow: var(--neu-shadow-raised-sm);
+}
+
+/* Crisp form inputs (anti-AI guardrail: white bg, 1.5px dark border, visible focus ring) */
+.field-input {
+  width: 100%;
+  background: #ffffff;
+  color: #0f172a;
+  border: 1.5px solid #94a3b8;
+  border-radius: 10px;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.875rem;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.field-input:focus-visible {
+  outline: none;
+  border-color: #1d4ed8;
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.2);
+}
+
+.field-input:disabled {
+  background: #e2e8f0;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
+:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+@media (max-width: 768px) {
+  :root {
+    --neu-shadow-raised: -3px -3px 8px rgba(255, 255, 255, 0.85), 3px 3px 8px rgba(163, 177, 198, 0.4);
+    --neu-shadow-inset: inset -2px -2px 6px rgba(255, 255, 255, 0.8), inset 2px 2px 6px rgba(163, 177, 198, 0.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+  .soft-card,
+  .neu-raised {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+  }
+}

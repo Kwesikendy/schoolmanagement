@@ -1,0 +1,44 @@
+# Internal agent coordination artifacts
+.agents/
+
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Environment & Secrets (NEVER commit live secrets or keys)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.cert
+*.p12
+*.pfx
+credentials.json
+service-account*.json
+*-firebase-adminsdk-*.json
+
+# Build & Cache Outputs
+.next/
+out/
+dist/
+build/
+.turbo/
+*.tsbuildinfo
+next-env.d.ts
+
+# Test & Local DB / Storage Runtimes
+coverage/
+playwright-report/
+test-results/
+.embedded-postgres/
+.local-supabase/
+supabase/.temp/
+supabase/.branches/
+
+# OS & Logs
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+pnpm-debug.log*

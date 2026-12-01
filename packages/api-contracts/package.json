@@ -1,0 +1,32 @@
+{
+  "name": "@school360/api-contracts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@school360/shared": "workspace:*"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./common": {
+      "types": "./src/common/index.ts",
+      "default": "./src/common/index.ts"
+    },
+    "./rbac": {
+      "types": "./src/rbac/index.ts",
+      "default": "./src/rbac/index.ts"
+    },
+    "./endpoints": {
+      "types": "./src/endpoints/index.ts",
+      "default": "./src/endpoints/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src"
+  }
+}

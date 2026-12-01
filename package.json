@@ -1,0 +1,40 @@
+{
+  "name": "mastermade-school360",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MasterMade School360 multi-tenant school management ERP/SaaS monorepo",
+  "packageManager": "pnpm@12.4.2",
+  "engines": {
+    "node": ">=22.12.0",
+    "pnpm": ">=12.0.0"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "db:dev": "tsx scripts/dev-db.mts",
+    "db:seed-dev-users": "tsx scripts/seed-dev-users.mts",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test:unit": "vitest run tests/unit",
+    "test:db": "vitest run tests/db",
+    "test:integration": "vitest run tests/integration",
+    "test:security": "vitest run tests/security",
+    "test:e2e": "playwright test",
+    "test": "pnpm test:unit && pnpm test:db && pnpm test:integration && pnpm test:security"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^24.19.4",
+    "@types/pg": "^8.23.1",
+    "dotenv": "^18.0.10",
+    "embedded-postgres": "17.12.0-beta.19",
+    "eslint": "^9.39.5",
+    "pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "turbo": "^2.11.13",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}

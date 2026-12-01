@@ -1,0 +1,31 @@
+{
+  "name": "@school360/integrations",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@school360/api-contracts": "workspace:*",
+    "@school360/shared": "workspace:*",
+    "@school360/validation": "workspace:*",
+    "zod": "^3.24.2"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./payments": {
+      "types": "./src/payments/index.ts",
+      "default": "./src/payments/index.ts"
+    },
+    "./notifications": {
+      "types": "./src/notifications/index.ts",
+      "default": "./src/notifications/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src"
+  }
+}
