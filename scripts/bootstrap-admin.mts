@@ -35,9 +35,9 @@ try {
   await client.query('BEGIN');
 
   await client.query(`
-    INSERT INTO public.platform_organizations (name, slug, support_email)
-    SELECT 'Master Made Enterprise Ltd', 'master-made-enterprise', 'support@mastermade.edu.gh'
-    WHERE NOT EXISTS (SELECT 1 FROM public.platform_organizations WHERE slug = 'master-made-enterprise')
+    INSERT INTO public.platform_organizations (code, name, legal_name, country_code, privacy_officer_email, default_currency)
+    SELECT 'MASTERMADE', 'MasterMade School360', 'Master Made Enterprise Ltd', 'GH', 'privacy@mastermade.edu.gh', 'GHS'
+    WHERE NOT EXISTS (SELECT 1 FROM public.platform_organizations WHERE code = 'MASTERMADE' AND deleted_at IS NULL)
   `);
 
   const plans = [
