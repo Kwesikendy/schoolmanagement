@@ -5,7 +5,7 @@ services:
     plan: free
     region: frankfurt
     branch: main
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @school360/web build
+    buildCommand: npm install -g pnpm@12.4.2 && pnpm install --frozen-lockfile && pnpm --filter @school360/web build
     startCommand: pnpm --filter @school360/web start
     healthCheckPath: /api/v1/health
     envVars:
