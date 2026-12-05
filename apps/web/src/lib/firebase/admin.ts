@@ -77,6 +77,33 @@ export async function verifyFirebaseSessionCookie(sessionCookie: string): Promis
 }
 
 /**
+ * Provisions or retrieves a Firebase Auth user by email (server-side Admin SDK).
+ * Returns the Firebase UID when Admin SDK is configured, or null in offline dev mode.
+ */
+export async function ensureFirebaseAuthUser(input: {
+  email: string;
+  password: string;
+  displayName: string;
+}): Promise<string | null> {
+  if (!isFirebaseAdminConfigured()) return null;
+  const auth = getAuth(getFirebaseAdminApp());
+  try {
+    const existing = await auth.getUserByEmail(input.email);
+    return existing.uid;
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    if (code && code !== 'auth/user-not-found') throw err;
+    const created = await auth.createUser({
+      email: input.email,
+      password: input.password,
+      displayName: input.displayName,
+      emailVerified: true,
+    });
+    return created.uid;
+  }
+}
+
+/**
  * Generates a short-lived signed download URL for a tenant-scoped object in
  * Firebase Storage. Enforces that `objectPath` starts with `schools/<schoolId>/`.
  */

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { getPool } from '@/lib/db';
 import { hashPassword } from '@/lib/dev-password';
 import { hasAnyPerm, recordAudit, requireSession } from '@/lib/dev-session';
+import { ensureFirebaseAuthUser } from '@/lib/firebase/admin';
 
 const onboardSchema = z.object({
   code: z.string().trim().min(2).max(32),
@@ -95,19 +96,26 @@ export async function onboardSchoolAction(_prev: OnboardState, formData: FormDat
     );
 
     const email = d.admin_email.toLowerCase();
+    const initialPassword = String(formData.get('admin_password') ?? '').trim() || 'School360!Demo';
+    const firebaseUid = await ensureFirebaseAuthUser({
+      email,
+      password: initialPassword,
+      displayName: d.admin_full_name,
+    });
+
     const u = await client.query<{ id: string }>(
       `INSERT INTO auth.users (email, encrypted_password, email_confirmed_at)
        VALUES ($1, $2, now())
        ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
        RETURNING id`,
-      [email, hashPassword('School360!Demo')],
+      [email, hashPassword(initialPassword)],
     );
     const adminId = u.rows[0]!.id;
     await client.query(
-      `INSERT INTO public.profiles (id, email, full_name)
-       VALUES ($1, $2, $3)
-       ON CONFLICT (id) DO UPDATE SET full_name = EXCLUDED.full_name`,
-      [adminId, email, d.admin_full_name],
+      `INSERT INTO public.profiles (id, email, full_name, firebase_uid)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (id) DO UPDATE SET full_name = EXCLUDED.full_name, firebase_uid = COALESCE(public.profiles.firebase_uid, EXCLUDED.firebase_uid)`,
+      [adminId, email, d.admin_full_name, firebaseUid],
     );
     await client.query(
       `INSERT INTO public.school_memberships (school_id, profile_id, role_id, status, is_default, activated_at)
@@ -129,7 +137,10 @@ export async function onboardSchoolAction(_prev: OnboardState, formData: FormDat
     });
 
     revalidatePath('/platform');
-    return { ok: true, message: `${d.name} (${code}) onboarded. Admin ${email} can sign in with School360!Demo.` };
+    return {
+      ok: true,
+      message: `${d.name} (${code}) onboarded. Admin ${email} is active in Firebase Auth (initial password: ${initialPassword}).`,
+    };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);
     const msg = err instanceof Error ? err.message : 'Onboarding failed';
