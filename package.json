@@ -12,6 +12,8 @@
     "dev": "turbo run dev",
     "db:dev": "tsx scripts/dev-db.mts",
     "db:seed-dev-users": "tsx scripts/seed-dev-users.mts",
+    "db:migrate:prod": "tsx scripts/migrate-prod.mts",
+    "db:bootstrap-admin": "tsx scripts/bootstrap-admin.mts",
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",

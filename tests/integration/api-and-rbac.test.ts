@@ -157,4 +157,24 @@ describe('Integration: API v1 Auth, Tenant Resolution & Multi-School Switching',
     const json = (await res.json()) as { error: { code: string } };
     expect(['ERR_UNAUTHORIZED', 'ERR_PROVIDER_NOT_CONFIGURED']).toContain(json.error.code);
   });
+
+  it('streams tenant-isolated CSV report exports with RBAC enforcement (Phase 7)', async () => {
+    const { cookie: adminCookie } = await loginAs('admin@accra.school360.test');
+    const csvRes = await fetch(`${BASE_URL}/api/v1/reports/export?type=students`, {
+      headers: { cookie: adminCookie },
+    });
+    expect(csvRes.status).toBe(200);
+    expect(csvRes.headers.get('content-type')).toContain('text/csv');
+    const body = await csvRes.text();
+    expect(body).toContain('admission_number,first_name');
+    expect(body).toContain('ARA-2026');
+    expect(body).not.toContain('KRIS-2026');
+
+    // Teacher cannot export financial data
+    const { cookie: teacherCookie } = await loginAs('teacher@accra.school360.test');
+    const denied = await fetch(`${BASE_URL}/api/v1/reports/export?type=finance`, {
+      headers: { cookie: teacherCookie },
+    });
+    expect(denied.status).toBe(403);
+  });
 });

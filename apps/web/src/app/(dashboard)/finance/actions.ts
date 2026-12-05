@@ -2,6 +2,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { revalidatePath } from 'next/cache';
+import type { PoolClient } from 'pg';
 import { z } from 'zod';
 import { getPool } from '@/lib/db';
 import { hasAnyPerm, recordAudit, requireSession } from '@/lib/dev-session';
@@ -52,7 +53,7 @@ const adjustmentSchema = z.object({
   reason: z.string().trim().min(4).max(300),
 });
 
-async function refreshInvoiceStatus(client: import('pg').PoolClient, schoolId: string, invoiceId: string) {
+async function refreshInvoiceStatus(client: PoolClient, schoolId: string, invoiceId: string) {
   const balRes = await client.query<{ total_amount: string; gross_paid: string; refunded_amount: string; extra_credits: string; balance_due: string }>(
     `SELECT total_amount::text, gross_paid::text, refunded_amount::text, extra_credits::text, balance_due::text
        FROM public.v_invoice_balances

@@ -10,8 +10,13 @@ const globalForPool = globalThis as unknown as { __school360Pool?: pg.Pool };
 export function getPool(): pg.Pool {
   if (!globalForPool.__school360Pool) {
     const url = process.env['DATABASE_URL'];
+    const isRemote = Boolean(url && !url.includes('localhost') && !url.includes('127.0.0.1'));
     globalForPool.__school360Pool = url
-      ? new pg.Pool({ connectionString: url, max: 5 })
+      ? new pg.Pool({
+          connectionString: url,
+          max: 10,
+          ...(isRemote ? { ssl: { rejectUnauthorized: false } } : {}),
+        })
       : new pg.Pool({
           host: process.env['EMBEDDED_PG_HOST'] ?? '127.0.0.1',
           port: Number(process.env['EMBEDDED_PG_PORT'] ?? 54322),

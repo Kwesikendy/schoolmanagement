@@ -52,7 +52,7 @@ describe('PostgreSQL RLS & Multi-Tenant Isolation', () => {
          FROM pg_tables t
         WHERE t.schemaname = 'public'`,
     );
-    expect(res.rows.length).toBeGreaterThanOrEqual(44);
+    expect(res.rows.length).toBeGreaterThanOrEqual(56);
     for (const row of res.rows) {
       expect(row.rowsecurity, `RLS disabled on ${row.tablename}`).toBe(true);
       expect(Number(row.policies), `No RLS policies on ${row.tablename}`).toBeGreaterThan(0);
@@ -333,5 +333,23 @@ describe('PostgreSQL RLS & Multi-Tenant Isolation', () => {
       await client.query('ROLLBACK').catch(() => undefined);
       client.release();
     }
+  });
+
+  it('blocks teachers from reading restricted payroll_records via RLS (Phase 6)', async () => {
+    const teacherRes = await handle.pool.query<{ id: string }>(
+      "SELECT id FROM public.profiles WHERE email = 'teacher@accra.school360.test' LIMIT 1",
+    );
+    const teacherId = teacherRes.rows[0]?.id ?? '';
+    expect(teacherId).toBeTruthy();
+
+    await withRlsContext(
+      handle.pool,
+      { role: 'authenticated', sub: teacherId, email: 'teacher@accra.school360.test' },
+      async (client) => {
+        const res = await client.query('SELECT id FROM public.payroll_records');
+        expect(res.rows.length).toBe(0);
+      },
+      { commit: false },
+    );
   });
 });
