@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: mastermade-school360
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @school360/web build
+    startCommand: pnpm --filter @school360/web start
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22.12.0"
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_PUBLIC_APP_NAME
+        value: MasterMade School360
+      - key: NEXT_PUBLIC_APP_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: NEXT_PUBLIC_FIREBASE_API_KEY
+        value: AIzaSyDLpvpwHFgBjHduJsJKtrlHy14ujg_eu5I
+      - key: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+        value: schoolms-a6679.firebaseapp.com
+      - key: NEXT_PUBLIC_FIREBASE_PROJECT_ID
+        value: schoolms-a6679
+      - key: NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
+        value: schoolms-a6679.firebasestorage.app
+      - key: NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
+        value: "890440730740"
+      - key: NEXT_PUBLIC_FIREBASE_APP_ID
+        value: 1:890440730740:web:e2bb39b3657dc36e7ba921
+      - key: NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID
+        value: G-YL1M9TZJ54
+      - key: FIREBASE_PROJECT_ID
+        value: schoolms-a6679
+      - key: FIREBASE_CLIENT_EMAIL
+        value: firebase-adminsdk-fbsvc@schoolms-a6679.iam.gserviceaccount.com
+      - key: FIREBASE_PRIVATE_KEY
+        sync: false
