@@ -28,13 +28,18 @@ const pool = new pg.Pool({
 });
 
 try {
-  // Ensure auth/storage/migrations bootstrap exists on vanilla Postgres (e.g. Neon)
+  // Ensure auth/storage/migrations bootstrap exists on vanilla cloud Postgres (e.g. Neon)
   const check = await pool.query("SELECT to_regclass('supabase_migrations.schema_migrations') AS t");
   if (!check.rows[0].t) {
-    const bootstrapSql = fs.readFileSync(
+    let bootstrapSql = fs.readFileSync(
       path.join(root, 'tests', 'helpers', 'supabase-pg-bootstrap.sql'),
       'utf8',
     );
+    // Managed Postgres (Neon/RDS/Cloud SQL) uses its own owner role (not `postgres`) and disallows BYPASSRLS for non-superusers.
+    bootstrapSql = bootstrapSql
+      .replace(/CREATE ROLE service_role NOLOGIN NOINHERIT BYPASSRLS;/g, 'CREATE ROLE service_role NOLOGIN NOINHERIT;')
+      .replace(/FOR ROLE postgres IN SCHEMA public/g, 'IN SCHEMA public');
+
     await pool.query(bootstrapSql);
     console.log('[migrate:prod] Applied schema bootstrap.');
   }
@@ -73,7 +78,13 @@ try {
       client.release();
     }
   }
-  console.log(`[migrate:prod] Done. ${applied} new migration(s) applied.`);
+
+  const summary = await pool.query(
+    "SELECT count(*) AS tables, count(*) FILTER (WHERE rowsecurity) AS rls_tables FROM pg_tables WHERE schemaname = 'public'",
+  );
+  console.log(
+    `[migrate:prod] Done. ${applied} new migration(s) applied. Public tables: ${summary.rows[0].tables} (RLS enabled: ${summary.rows[0].rls_tables}).`,
+  );
 } finally {
   await pool.end();
 }
