@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -9,7 +10,7 @@ import { isFirebaseAdminConfigured, verifyFirebaseSessionCookie } from './fireba
 const FB_SESSION_COOKIE = 'mm_fb_session';
 const SESSION_COOKIE = 'mm_dev_session';
 const SCHOOL_COOKIE = 'mm_active_school_id';
-const SESSION_TTL_SECONDS = 60 * 60 * 12; // 12 hours
+const SESSION_TTL_SECONDS = 60 * 60 * 12;
 
 function getSigningSecret(): string {
   if (process.env.NODE_ENV === 'production') {
@@ -74,7 +75,7 @@ export async function setActiveSchoolCookie(schoolId: string): Promise<void> {
   store.set(SCHOOL_COOKIE, schoolId, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: false,
+    secure: process.env.NODE_ENV === 'production',
     path: '/',
     maxAge: SESSION_TTL_SECONDS,
   });
@@ -108,129 +109,178 @@ export interface ServerSessionContext {
   permissions: PermissionKey[];
 }
 
-export async function getServerSession(): Promise<ServerSessionContext | null> {
+/**
+ * Request-memoized server session resolver.
+ * Uses a SINGLE consolidated SQL query (instead of 4 sequential round-trips)
+ * and React `cache()` so layout + page share one execution per request.
+ */
+export const getServerSession = cache(async (): Promise<ServerSessionContext | null> => {
   const store = await cookies();
   const pool = getPool();
-  let resolvedProfileId: string | null = null;
 
-  // 1. Primary: Firebase Admin session cookie (production + live Firebase + emulator)
+  let lookupBy: 'id' | 'firebase' = 'id';
+  let lookupUid: string | null = null;
+  let lookupEmail = '';
+
   const fbCookie = store.get(FB_SESSION_COOKIE)?.value;
   if (fbCookie && isFirebaseAdminConfigured()) {
     try {
       const decodedFb = await verifyFirebaseSessionCookie(fbCookie);
-      const fbUser = await pool.query<{ id: string }>(
-        `SELECT id FROM public.profiles
-          WHERE (firebase_uid = $1 OR lower(email) = $2) AND deleted_at IS NULL
-          LIMIT 1`,
-        [decodedFb.uid, (decodedFb.email ?? '').toLowerCase()],
-      );
-      resolvedProfileId = fbUser.rows[0]?.id ?? null;
+      lookupBy = 'firebase';
+      lookupUid = decodedFb.uid;
+      lookupEmail = (decodedFb.email ?? '').toLowerCase();
     } catch {
-      resolvedProfileId = null;
+      lookupUid = null;
     }
   }
 
-  // 2. Local dev fallback (strictly disabled in production)
-  if (!resolvedProfileId && process.env.NODE_ENV !== 'production') {
+  if (!lookupUid && process.env.NODE_ENV !== 'production') {
     const raw = store.get(SESSION_COOKIE)?.value;
     const decoded = raw ? decodeToken(raw) : null;
-    resolvedProfileId = decoded?.uid ?? null;
+    if (decoded?.uid) {
+      lookupBy = 'id';
+      lookupUid = decoded.uid;
+    }
   }
 
-  if (!resolvedProfileId) return null;
+  if (!lookupUid) return null;
 
-  const profileRes = await pool.query<{
+  const requestedSchoolId = store.get(SCHOOL_COOKIE)?.value ?? null;
+
+  // Single round-trip: resolve profile, platform role, all active school memberships, and permissions
+  const res = await pool.query<{
     id: string;
     email: string;
     full_name: string;
     account_status: string;
+    platform_role_id: string | null;
+    platform_role_key: RoleKey | null;
+    platform_role_name: string | null;
+    memberships_json: Array<{
+      schoolId: string;
+      schoolName: string;
+      schoolCode: string;
+      brandPrimaryHex: string;
+      roleId: string;
+      roleKey: RoleKey;
+      roleName: string;
+      isDefault: boolean;
+    }>;
+    permissions_by_role: Record<string, PermissionKey[]>;
   }>(
-    `SELECT id, email, full_name, account_status
-       FROM public.profiles
-      WHERE id = $1 AND deleted_at IS NULL`,
-    [resolvedProfileId],
-  );
-  const profile = profileRes.rows[0];
-  if (!profile || profile.account_status !== 'active') return null;
-
-  const [platRes, memRes] = await Promise.all([
-    pool.query<{ role_id: string; key: RoleKey; name: string }>(
-      `SELECT r.id AS role_id, r.key, r.name
+    `WITH target_profile AS (
+       SELECT id, email, full_name, account_status
+         FROM public.profiles
+        WHERE deleted_at IS NULL
+          AND (
+            ($1 = 'id' AND id = NULLIF($2, '')::uuid)
+            OR ($1 = 'firebase' AND (firebase_uid = $2 OR lower(email) = $3))
+          )
+        LIMIT 1
+     ),
+     plat AS (
+       SELECT r.id AS role_id, r.key AS role_key, r.name AS role_name
          FROM public.platform_memberships pm
          JOIN public.roles r ON r.id = pm.role_id
-        WHERE pm.profile_id = $1 AND pm.status = 'active' AND pm.deleted_at IS NULL
-        LIMIT 1`,
-      [profile.id],
-    ),
-    pool.query<{
-      school_id: string;
-      school_name: string;
-      school_code: string;
-      brand_primary_hex: string;
-      role_id: string;
-      role_key: RoleKey;
-      role_name: string;
-      is_default: boolean;
-    }>(
-      `SELECT sm.school_id, s.name AS school_name, s.code AS school_code,
-              COALESCE(s.brand_primary_hex, '#2554d8') AS brand_primary_hex,
+         JOIN target_profile tp ON tp.id = pm.profile_id
+        WHERE pm.status = 'active' AND pm.deleted_at IS NULL
+        LIMIT 1
+     ),
+     mems AS (
+       SELECT sm.school_id, s.name AS school_name, s.code AS school_code,
+              COALESCE(s.brand_primary_hex, '#1d4ed8') AS brand_primary_hex,
               r.id AS role_id, r.key AS role_key, r.name AS role_name, sm.is_default
          FROM public.school_memberships sm
          JOIN public.schools s ON s.id = sm.school_id
          JOIN public.roles r ON r.id = sm.role_id
-        WHERE sm.profile_id = $1
-          AND sm.status = 'active'
-          AND sm.deleted_at IS NULL
-          AND s.deleted_at IS NULL
-        ORDER BY sm.is_default DESC, s.name ASC`,
-      [profile.id],
-    ),
-  ]);
-
-  const memberships: SchoolMembershipSummary[] = memRes.rows.map((r) => ({
-    schoolId: r.school_id,
-    schoolName: r.school_name,
-    schoolCode: r.school_code,
-    brandPrimaryHex: r.brand_primary_hex,
-    roleKey: r.role_key,
-    roleName: r.role_name,
-    isDefault: r.is_default,
-  }));
-
-  const requestedSchoolId = store.get(SCHOOL_COOKIE)?.value;
-  // Server-side tenant resolution: only honor requestedSchoolId if user holds an active membership in it.
-  const activeSchool =
-    memberships.find((m) => m.schoolId === requestedSchoolId) ?? memberships[0] ?? null;
-
-  const roleIds: string[] = [];
-  if (platRes.rows[0]?.role_id) roleIds.push(platRes.rows[0].role_id);
-  const activeMemRow = memRes.rows.find((r) => r.school_id === activeSchool?.schoolId);
-  if (activeMemRow?.role_id) roleIds.push(activeMemRow.role_id);
-
-  let permissions: PermissionKey[] = [];
-  if (roleIds.length > 0) {
-    const permRes = await pool.query<{ key: PermissionKey }>(
-      `SELECT DISTINCT p.key
+         JOIN target_profile tp ON tp.id = sm.profile_id
+        WHERE sm.status = 'active' AND sm.deleted_at IS NULL AND s.deleted_at IS NULL
+        ORDER BY sm.is_default DESC, s.name ASC
+     ),
+     all_role_ids AS (
+       SELECT role_id FROM plat
+       UNION
+       SELECT role_id FROM mems
+     ),
+     role_perms AS (
+       SELECT rp.role_id::text AS role_id, array_agg(p.key ORDER BY p.key) AS perms
          FROM public.role_permissions rp
          JOIN public.permissions p ON p.id = rp.permission_id
-        WHERE rp.role_id = ANY($1::uuid[])
-        ORDER BY p.key`,
-      [roleIds],
-    );
-    permissions = permRes.rows.map((r) => r.key);
+         JOIN all_role_ids ar ON ar.role_id = rp.role_id
+        GROUP BY rp.role_id
+     )
+     SELECT tp.id, tp.email, tp.full_name, tp.account_status,
+            (SELECT role_id::text FROM plat) AS platform_role_id,
+            (SELECT role_key FROM plat) AS platform_role_key,
+            (SELECT role_name FROM plat) AS platform_role_name,
+            COALESCE(
+              (SELECT jsonb_agg(jsonb_build_object(
+                'schoolId', m.school_id,
+                'schoolName', m.school_name,
+                'schoolCode', m.school_code,
+                'brandPrimaryHex', m.brand_primary_hex,
+                'roleId', m.role_id::text,
+                'roleKey', m.role_key,
+                'roleName', m.role_name,
+                'isDefault', m.is_default
+              )) FROM mems m),
+              '[]'::jsonb
+            ) AS memberships_json,
+            COALESCE(
+              (SELECT jsonb_object_agg(role_id, perms) FROM role_perms),
+              '{}'::jsonb
+            ) AS permissions_by_role
+       FROM target_profile tp`,
+    [lookupBy, lookupUid, lookupEmail],
+  );
+
+  const row = res.rows[0];
+  if (!row || row.account_status !== 'active') return null;
+
+  const memberships: SchoolMembershipSummary[] = row.memberships_json.map((m) => ({
+    schoolId: m.schoolId,
+    schoolName: m.schoolName,
+    schoolCode: m.schoolCode,
+    brandPrimaryHex: m.brandPrimaryHex,
+    roleKey: m.roleKey,
+    roleName: m.roleName,
+    isDefault: m.isDefault,
+  }));
+
+  const activeMemRaw =
+    row.memberships_json.find((m) => m.schoolId === requestedSchoolId) ?? row.memberships_json[0] ?? null;
+
+  const activeSchool: SchoolMembershipSummary | null = activeMemRaw
+    ? {
+        schoolId: activeMemRaw.schoolId,
+        schoolName: activeMemRaw.schoolName,
+        schoolCode: activeMemRaw.schoolCode,
+        brandPrimaryHex: activeMemRaw.brandPrimaryHex,
+        roleKey: activeMemRaw.roleKey,
+        roleName: activeMemRaw.roleName,
+        isDefault: activeMemRaw.isDefault,
+      }
+    : null;
+
+  const permSet = new Set<PermissionKey>();
+  if (row.platform_role_id) {
+    for (const p of row.permissions_by_role[row.platform_role_id] ?? []) permSet.add(p);
+  }
+  if (activeMemRaw?.roleId) {
+    for (const p of row.permissions_by_role[activeMemRaw.roleId] ?? []) permSet.add(p);
   }
 
   return {
-    userId: profile.id,
-    email: profile.email,
-    fullName: profile.full_name,
-    platformRoleKey: platRes.rows[0]?.key ?? null,
-    platformRoleName: platRes.rows[0]?.name ?? null,
+    userId: row.id,
+    email: row.email,
+    fullName: row.full_name,
+    platformRoleKey: row.platform_role_key,
+    platformRoleName: row.platform_role_name,
     activeSchool,
     memberships,
-    permissions,
+    permissions: Array.from(permSet).sort(),
   };
-}
+});
 
 export async function requireSession(): Promise<ServerSessionContext> {
   const session = await getServerSession();
