@@ -37,8 +37,17 @@ export async function POST(request: Request) {
   let decoded;
   try {
     decoded = await verifyFirebaseIdToken(parsed.data.idToken);
-  } catch {
-    return apiError(401, 'ERR_UNAUTHORIZED', 'Invalid or expired Firebase ID token.');
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error('[firebase-session] verifyIdToken failed:', msg);
+    if (msg.includes('PEM') || msg.includes('private key') || msg.includes('credential') || msg.includes('Failed to parse')) {
+      return apiError(
+        500,
+        'ERR_FIREBASE_CONFIG',
+        'Server Firebase private key format error. Check FIREBASE_PRIVATE_KEY in your host environment variables.',
+      );
+    }
+    return apiError(401, 'ERR_UNAUTHORIZED', `Invalid or expired Firebase ID token.`);
   }
 
   const email = decoded.email?.trim().toLowerCase();
@@ -59,11 +68,24 @@ export async function POST(request: Request) {
     return apiError(
       403,
       'ERR_FORBIDDEN',
-      'No invited School360 profile exists for this Firebase account. Contact your school administrator.',
+      `No School360 profile exists for ${email}. Ask your administrator to onboard your account.`,
     );
   }
   if (profile.account_status !== 'active') {
     return apiError(403, 'ERR_ACCOUNT_SUSPENDED', 'Account is suspended or deactivated.');
+  }
+
+  let sessionCookie: string;
+  try {
+    sessionCookie = await createFirebaseSessionCookie(parsed.data.idToken);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error('[firebase-session] createSessionCookie failed:', msg);
+    return apiError(
+      500,
+      'ERR_FIREBASE_SESSION',
+      'Could not mint server session cookie. Check Firebase Admin SDK service account credentials.',
+    );
   }
 
   if (!profile.firebase_uid) {
@@ -75,7 +97,6 @@ export async function POST(request: Request) {
     await pool.query('UPDATE public.profiles SET last_login_at = now() WHERE id = $1', [profile.id]);
   }
 
-  const sessionCookie = await createFirebaseSessionCookie(parsed.data.idToken);
   const store = await cookies();
   store.set('mm_fb_session', sessionCookie, {
     httpOnly: true,

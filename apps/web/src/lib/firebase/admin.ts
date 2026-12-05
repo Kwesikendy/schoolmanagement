@@ -5,6 +5,17 @@ import { getStorage } from 'firebase-admin/storage';
 
 const globalForFirebase = globalThis as unknown as { __school360FirebaseApp?: App };
 
+function normalizePrivateKey(raw: string | undefined): string {
+  if (!raw) return '';
+  let key = raw.trim();
+  // Strip accidental surrounding quotes when pasted from .env or JSON
+  if ((key.startsWith('"') && key.endsWith('"')) || (key.startsWith("'") && key.endsWith("'"))) {
+    key = key.slice(1, -1);
+  }
+  // Convert literal \n sequences and Windows CRLF into standard LF newlines
+  return key.replace(/\\n/g, '\n').replace(/\r\n/g, '\n').trim();
+}
+
 export function isFirebaseAdminConfigured(): boolean {
   if (process.env['FIREBASE_AUTH_EMULATOR_HOST']?.trim()) {
     return Boolean(process.env['FIREBASE_PROJECT_ID']?.trim() || process.env['NEXT_PUBLIC_FIREBASE_PROJECT_ID']?.trim());
@@ -19,7 +30,7 @@ export function isFirebaseAdminConfigured(): boolean {
 export function getFirebaseAdminApp(): App {
   if (!isFirebaseAdminConfigured()) {
     throw new Error(
-      'Firebase Admin SDK is not configured. Set FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY (or FIREBASE_AUTH_EMULATOR_HOST for local emulator).',
+      'Firebase Admin SDK is not configured. Set FIREBASE_PROJECT_ID, FIREBASE_CLIENT_EMAIL, and FIREBASE_PRIVATE_KEY.',
     );
   }
   if (globalForFirebase.__school360FirebaseApp) {
@@ -31,17 +42,20 @@ export function getFirebaseAdminApp(): App {
     return existing;
   }
 
-  const projectId = process.env['FIREBASE_PROJECT_ID'] || process.env['NEXT_PUBLIC_FIREBASE_PROJECT_ID'];
-  const storageBucket = process.env['NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET'] || `${projectId}.firebasestorage.app`;
+  const projectId = (process.env['FIREBASE_PROJECT_ID'] || process.env['NEXT_PUBLIC_FIREBASE_PROJECT_ID'] || '').trim();
+  const storageBucket = (
+    process.env['NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET'] || `${projectId}.firebasestorage.app`
+  ).trim();
 
   if (process.env['FIREBASE_AUTH_EMULATOR_HOST']?.trim()) {
     globalForFirebase.__school360FirebaseApp = initializeApp({ projectId, storageBucket });
   } else {
-    const privateKey = (process.env['FIREBASE_PRIVATE_KEY'] ?? '').replace(/\\n/g, '\n');
+    const privateKey = normalizePrivateKey(process.env['FIREBASE_PRIVATE_KEY']);
+    const clientEmail = (process.env['FIREBASE_CLIENT_EMAIL'] ?? '').trim().replace(/^["']|["']$/g, '');
     globalForFirebase.__school360FirebaseApp = initializeApp({
       credential: cert({
-        projectId: projectId!,
-        clientEmail: process.env['FIREBASE_CLIENT_EMAIL']!,
+        projectId,
+        clientEmail,
         privateKey,
       }),
       storageBucket,
@@ -51,7 +65,7 @@ export function getFirebaseAdminApp(): App {
 }
 
 export async function verifyFirebaseIdToken(idToken: string): Promise<DecodedIdToken> {
-  return getAuth(getFirebaseAdminApp()).verifyIdToken(idToken, true);
+  return getAuth(getFirebaseAdminApp()).verifyIdToken(idToken, false);
 }
 
 export async function createFirebaseSessionCookie(idToken: string, expiresInMs = 1000 * 60 * 60 * 12): Promise<string> {
@@ -59,7 +73,7 @@ export async function createFirebaseSessionCookie(idToken: string, expiresInMs =
 }
 
 export async function verifyFirebaseSessionCookie(sessionCookie: string): Promise<DecodedIdToken> {
-  return getAuth(getFirebaseAdminApp()).verifySessionCookie(sessionCookie, true);
+  return getAuth(getFirebaseAdminApp()).verifySessionCookie(sessionCookie, false);
 }
 
 /**
